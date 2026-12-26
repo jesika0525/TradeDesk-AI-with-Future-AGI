@@ -1,0 +1,6 @@
+{
+  "name": "TradeDesk AI",
+  "description": "Autonomous AI business operations command center for hybrid product and service businesses, managing orders, invoices, expenses, inventory, clients, analytics, and approval-gated AI workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

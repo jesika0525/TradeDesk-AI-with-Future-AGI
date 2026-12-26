@@ -1,0 +1,276 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0 && val <= 100000000;
+    }
+
+    function isValidWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'displayName', 'businessName', 'currency', 'sampleSeeded', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'email', 'businessName', 'currency', 'sampleSeeded', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isBoundedString(data.displayName, 0, 120)
+        && (!('email' in data) || isBoundedString(data.email, 0, 200))
+        && isBoundedString(data.businessName, 1, 120)
+        && data.currency in ['USD', 'EUR', 'GBP', 'CAD', 'AUD']
+        && data.sampleSeeded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClient(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'company', 'email', 'phone', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'company', 'email', 'phone', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.company, 0, 120)
+        && isBoundedString(data.email, 0, 200)
+        && isBoundedString(data.phone, 0, 40)
+        && isBoundedString(data.notes, 0, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'sku', 'type', 'category', 'unitPrice', 'unitCost', 'billingUnit', 'stockQty', 'reorderThreshold', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'sku', 'type', 'category', 'unitPrice', 'unitCost', 'billingUnit', 'stockQty', 'reorderThreshold', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isBoundedString(data.name, 1, 140)
+        && isBoundedString(data.sku, 1, 40)
+        && data.type in ['product', 'service']
+        && isBoundedString(data.category, 0, 60)
+        && isNonNegNumber(data.unitPrice)
+        && isNonNegNumber(data.unitCost)
+        && data.billingUnit in ['unit', 'hour', 'project', 'retainer']
+        && isNonNegNumber(data.stockQty)
+        && isNonNegNumber(data.reorderThreshold)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data, userId) {
+      return data.keys().hasAll(['ownerId', 'orderNumber', 'clientId', 'clientName', 'orderType', 'lineItems', 'subtotal', 'taxAmount', 'total', 'status', 'dueDate', 'orderDate', 'notes', 'inventoryDeducted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'orderNumber', 'clientId', 'clientName', 'orderType', 'lineItems', 'subtotal', 'taxAmount', 'total', 'status', 'dueDate', 'orderDate', 'notes', 'inventoryDeducted', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isBoundedString(data.orderNumber, 1, 32)
+        && isBoundedString(data.clientId, 0, 128)
+        && isBoundedString(data.clientName, 1, 120)
+        && data.orderType in ['product', 'service', 'hybrid']
+        && data.lineItems is list
+        && data.lineItems.size() >= 1
+        && data.lineItems.size() <= 25
+        && data.lineItems[0] is map
+        && isNonNegNumber(data.subtotal)
+        && isNonNegNumber(data.taxAmount)
+        && isNonNegNumber(data.total)
+        && data.status in ['pending', 'in_progress', 'fulfilled', 'cancelled']
+        && isBoundedString(data.dueDate, 1, 20)
+        && isBoundedString(data.orderDate, 1, 20)
+        && isBoundedString(data.notes, 0, 1000)
+        && data.inventoryDeducted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(data, userId) {
+      return data.keys().hasAll(['ownerId', 'invoiceNumber', 'orderId', 'clientId', 'clientName', 'amount', 'amountPaid', 'status', 'issueDate', 'dueDate', 'paymentMethod', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'invoiceNumber', 'orderId', 'clientId', 'clientName', 'amount', 'amountPaid', 'status', 'issueDate', 'dueDate', 'paymentMethod', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isBoundedString(data.invoiceNumber, 1, 32)
+        && isBoundedString(data.orderId, 0, 128)
+        && isBoundedString(data.clientId, 0, 128)
+        && isBoundedString(data.clientName, 1, 120)
+        && isNonNegNumber(data.amount)
+        && isNonNegNumber(data.amountPaid)
+        && data.status in ['draft', 'sent', 'paid', 'overdue']
+        && isBoundedString(data.issueDate, 1, 20)
+        && isBoundedString(data.dueDate, 1, 20)
+        && isBoundedString(data.paymentMethod, 0, 40)
+        && isBoundedString(data.notes, 0, 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, userId) {
+      return data.keys().hasAll(['ownerId', 'description', 'vendor', 'category', 'amount', 'date', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'description', 'vendor', 'category', 'amount', 'date', 'notes', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && isBoundedString(data.description, 1, 200)
+        && isBoundedString(data.vendor, 1, 120)
+        && data.category in ['Inventory', 'Software', 'Shipping', 'Marketing', 'Contractor', 'Operations', 'Other']
+        && isNonNegNumber(data.amount)
+        && isBoundedString(data.date, 1, 20)
+        && isBoundedString(data.notes, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssistantMessage(data, userId) {
+      return data.keys().hasAll(['ownerId', 'role', 'text', 'proposals', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'text', 'proposals', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.role in ['user', 'assistant']
+        && isBoundedString(data.text, 1, 6000)
+        && data.proposals is list
+        && data.proposals.size() <= 10
+        && (data.proposals.size() == 0 || data.proposals[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerified() && isOwner(userId) && isValidId(userId)
+        && isValidWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isOwner(userId) && isValidId(userId)
+        && isValidWorkspace(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'businessName', 'currency', 'sampleSeeded', 'updatedAt']);
+      allow delete: if false;
+
+      match /clients/{clientId} {
+        allow get: if isOwner(userId) && isValidId(clientId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(clientId)
+          && isValidClient(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isOwner(userId) && isValidId(clientId)
+          && isValidClient(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'company', 'email', 'phone', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isOwner(userId) && isValidId(clientId);
+      }
+
+      match /catalog/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(itemId)
+          && isValidCatalogItem(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isOwner(userId) && isValidId(itemId)
+          && isValidCatalogItem(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['stockQty', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sku', 'type', 'category', 'unitPrice', 'unitCost', 'billingUnit', 'stockQty', 'reorderThreshold', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isOwner(userId) && isValidId(itemId);
+      }
+
+      match /orders/{orderId} {
+        allow get: if isOwner(userId) && isValidId(orderId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(orderId)
+          && isValidOrder(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isOwner(userId) && isValidId(orderId)
+          && isValidOrder(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'inventoryDeducted', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['orderNumber', 'clientId', 'clientName', 'orderType', 'lineItems', 'subtotal', 'taxAmount', 'total', 'status', 'dueDate', 'orderDate', 'notes', 'inventoryDeducted', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isOwner(userId) && isValidId(orderId);
+      }
+
+      match /invoices/{invoiceId} {
+        allow get: if isOwner(userId) && isValidId(invoiceId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(invoiceId)
+          && isValidInvoice(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isOwner(userId) && isValidId(invoiceId)
+          && isValidInvoice(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['amountPaid', 'status', 'paymentMethod', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['invoiceNumber', 'orderId', 'clientId', 'clientName', 'amount', 'amountPaid', 'status', 'issueDate', 'dueDate', 'paymentMethod', 'notes', 'updatedAt'])
+          );
+        allow delete: if isVerified() && isOwner(userId) && isValidId(invoiceId);
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(expenseId)
+          && isValidExpense(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isOwner(userId) && isValidId(expenseId)
+          && isValidExpense(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'vendor', 'category', 'amount', 'date', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isOwner(userId) && isValidId(expenseId);
+      }
+
+      match /assistantMessages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified() && isOwner(userId) && isValidId(messageId)
+          && isValidAssistantMessage(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isOwner(userId) && isValidId(messageId)
+          && isValidAssistantMessage(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['proposals', 'updatedAt']);
+        allow delete: if isVerified() && isOwner(userId) && isValidId(messageId);
+      }
+    }
+  }
+}
